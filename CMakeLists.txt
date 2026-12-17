@@ -15,6 +15,8 @@ add_subdirectory(vendor/glad EXCLUDE_FROM_ALL)
 add_subdirectory(vendor/glfw EXCLUDE_FROM_ALL)
 add_subdirectory(vendor/glm EXCLUDE_FROM_ALL)
 add_subdirectory(vendor/spdlog EXCLUDE_FROM_ALL)
+# Header-only; used by the optional Scene layer (Sald/Scene/Scene.h)
+add_subdirectory(vendor/entt EXCLUDE_FROM_ALL)
 
 set(ASSIMP_BUILD_STATIC_LIB ON CACHE BOOL "Build library as static (.a)")
 set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "Build supplementary tools")

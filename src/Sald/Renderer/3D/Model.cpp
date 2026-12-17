@@ -1,7 +1,41 @@
 #include "saldpch.h"
 #include "Sald/Renderer/3D/Model.h"
 
+#include "Sald/Assets/AssetManager.h"
 #include "Sald/Core/Log.h"
+#include "Sald/Renderer/ShaderLayout.h"
+
+#include <assimp/DefaultIOSystem.h>
+#include <assimp/Importer.hpp>
+#include <assimp/postprocess.h>
+#include <assimp/scene.h>
+
+namespace
+{
+    // Assimp's file access, noting each file it opens (the model and, for an
+    // OBJ, its .mtl), so a reload can tell when any of them changed
+    class RecordingIOSystem : public Assimp::IOSystem
+    {
+    public:
+        std::vector<std::filesystem::path> Files;
+
+        bool Exists(const char *file) const override { return m_Default.Exists(file); }
+        char getOsSeparator() const override { return m_Default.getOsSeparator(); }
+        bool ComparePaths(const char *one, const char *second) const override { return m_Default.ComparePaths(one, second); }
+        void Close(Assimp::IOStream *stream) override { m_Default.Close(stream); }
+
+        Assimp::IOStream *Open(const char *file, const char *mode = "rb") override
+        {
+            Assimp::IOStream *stream = m_Default.Open(file, mode);
+            if (stream)
+                Files.push_back(std::filesystem::path(file).lexically_normal());
+            return stream;
+        }
+
+    private:
+        Assimp::DefaultIOSystem m_Default; // final: wrapped, not derived from
+    };
+}
 
 Sald::Model::Model()
 {
@@ -11,32 +45,41 @@ Sald::Model::~Model()
 {
 }
 
-void Sald::Model::Render()
+Sald::Model::Model(Model &&other) noexcept = default;
+Sald::Model &Sald::Model::operator=(Model &&other) noexcept = default;
+
+void Sald::Model::Render(const Texture &fallback) const
 {
     for (size_t i = 0; i < m_MeshList.size(); i++)
     {
         unsigned int materialIndex = m_MeshToTex[i];
-
+        const Texture *texture = &fallback;
         if (materialIndex < m_TextureList.size() && m_TextureList[materialIndex])
-        {
-            m_TextureList[materialIndex]->Use(1); // the 3D shader samples theTexture from unit 1
-        }
+            texture = m_TextureList[materialIndex].Get();
+        texture->Use(TextureUnit::ObjectTexture);
         m_MeshList[i]->RenderMesh();
     }
 }
 
-void Sald::Model::Load(const std::string &fileName)
+bool Sald::Model::Load(const std::filesystem::path &file, AssetManager &assets)
 {
+    Clear();
+
     Assimp::Importer importer;
-    const aiScene *scene = importer.ReadFile(fileName, aiProcess_Triangulate | aiProcess_FlipUVs | aiProcess_GenSmoothNormals | aiProcess_JoinIdenticalVertices);
+    auto io = std::make_unique<RecordingIOSystem>();
+    const RecordingIOSystem &opened = *io;
+    importer.SetIOHandler(io.release()); // the importer owns and deletes it
+    const aiScene *scene = importer.ReadFile(file.string(), aiProcess_Triangulate | aiProcess_FlipUVs | aiProcess_GenSmoothNormals | aiProcess_JoinIdenticalVertices);
+    m_SourceFiles = opened.Files;
 
     if (!scene)
     {
-        SALD_CORE_ERROR("Model ({0}) failed to load: {1}", fileName.c_str(), importer.GetErrorString());
-        return;
+        SALD_CORE_ERROR("Model ({0}) failed to load: {1}", file.string(), importer.GetErrorString());
+        return false;
     }
     LoadNode(scene->mRootNode, scene);
-    LoadMaterials(scene);
+    LoadMaterials(scene, file.parent_path(), assets);
+    return true;
 }
 
 void Sald::Model::LoadNode(aiNode *node, const aiScene *scene)
@@ -87,71 +130,48 @@ void Sald::Model::LoadMesh(aiMesh *mesh, const aiScene *scene)
         return;
     }
 
-    Mesh *newMesh = new Mesh(vertices.data(), indices.data(), (unsigned int)vertices.size(), (unsigned int)indices.size(), true);
-    m_MeshList.push_back(newMesh);
+    m_MeshList.push_back(std::make_unique<Mesh>(vertices.data(), indices.data(), (unsigned int)vertices.size(), (unsigned int)indices.size(), true));
     m_MeshToTex.push_back(mesh->mMaterialIndex);
 }
 
-void Sald::Model::LoadMaterials(const aiScene *scene)
+void Sald::Model::LoadMaterials(const aiScene *scene, const std::filesystem::path &folder, AssetManager &assets)
 {
     m_TextureList.resize(scene->mNumMaterials);
 
     for (size_t i = 0; i < scene->mNumMaterials; i++)
     {
         aiMaterial *material = scene->mMaterials[i];
+        if (!material->GetTextureCount(aiTextureType_DIFFUSE))
+            continue;
 
-        m_TextureList[i] = nullptr;
+        aiString path;
+        if (material->GetTexture(aiTextureType_DIFFUSE, 0, &path) != AI_SUCCESS)
+            continue;
 
-        if (material->GetTextureCount(aiTextureType_DIFFUSE))
+        // Relative to the model file. Failing that, its file name in the model's
+        // folder: models often embed the author's absolute path (on another OS
+        // it may not even parse as absolute)
+        std::string name(path.data);
+        std::filesystem::path texture = folder / name;
+        std::error_code error;
+        if (std::filesystem::path(name).is_absolute() || !std::filesystem::is_regular_file(texture, error))
         {
-            aiString path;
-            if (material->GetTexture(aiTextureType_DIFFUSE, 0, &path) == AI_SUCCESS)
+            size_t separator = name.find_last_of("/\\");
+            if (separator != std::string::npos)
             {
-                // Keep only the file name: models often embed the author's absolute path
-                std::string fileName(path.data);
-                size_t separator = fileName.find_last_of("/\\");
-                if (separator != std::string::npos)
-                {
-                    fileName.erase(0, separator + 1);
-                }
-                std::string texPath = "Textures/" + fileName;
-
-                m_TextureList[i] = new Texture(texPath.c_str());
-                // TODO: Check if loaded correctly, and delete if not:
-                // delete m_TextureList[i];
-                // m_TextureList[i] = nullptr;
+                name.erase(0, separator + 1);
             }
+            texture = folder / name;
         }
-        if (!m_TextureList[i])
-        {
-            m_TextureList[i] = new Texture("Textures/plain.png");
-        }
+        // Empty if it fails to load: Render uses the fallback
+        m_TextureList[i] = assets.Load<Texture>(texture);
     }
 }
 
 void Sald::Model::Clear()
 {
-    for (size_t i = 0; i < m_MeshList.size(); i++)
-    {
-        if (m_MeshList[i])
-        {
-            delete m_MeshList[i];
-            m_MeshList[i] = nullptr;
-        }
-    }
-
-    for (size_t i = 0; i < m_TextureList.size(); i++)
-    {
-        if (m_TextureList[i])
-        {
-            delete m_TextureList[i];
-            m_TextureList[i] = nullptr;
-        }
-    }
-
-    // Drop the now-null entries too, otherwise Render() would dereference
-    // them and a later Load() would append after them
     m_MeshList.clear();
     m_TextureList.clear();
     m_MeshToTex.clear();
+    m_SourceFiles.clear();
 }

@@ -1,11 +1,12 @@
 #pragma once
 #include "Sald/Core/Core.h"
+#include "Sald/Renderer/Material.h"
 
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <array>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace Sald {
@@ -14,37 +15,51 @@ public:
   SALD_API Shader();
   SALD_API ~Shader();
 
-  SALD_API void CreateFromFiles(const char *vertexLocation,
-                                const char *fragmentLocation);
-  SALD_API void CreateFromFiles(const char *vertexLocation,
-                                const char *geometryLocation,
-                                const char *fragmentLocation);
+  // Empty geometrySource: no geometry stage
+  SALD_API void CreateFromSource(const std::string &vertexSource,
+                                 const std::string &geometrySource,
+                                 const std::string &fragmentSource);
   SALD_API void Validate();
 
-  SALD_API std::string ReadFile(const char *fileLocation);
-
   SALD_API void Bind();
-  SALD_API void Unbind();
   SALD_API void ClearShader();
 
-  SALD_API void SetInt(const std::string &name, GLuint value);
-  SALD_API void SetFloat(const std::string &name, GLfloat value);
-  SALD_API void SetFloat3(const std::string &name, GLfloat x, GLfloat y,
-                          GLfloat z);
-  SALD_API void SetMat4(const std::string &name, const glm::mat4 &matrix);
-
-  SALD_API void SetTexture(GLuint textureUnit);
-  SALD_API void SetDirectionalShadowMap(GLuint textureUnit);
-  SALD_API void SetDirectionalLightTransform(glm::mat4 *lTransform);
-  SALD_API void SetOmniLightMatrices(const std::vector<glm::mat4> &lightMatrices);
+  // Uniforms of the engine shaders (SALD/src/Shaders), outside the uniform
+  // blocks. Each does nothing on a shader without that uniform, so one draw
+  // function can serve the lit and the shadow passes.
+  SALD_API void SetModel(const glm::mat4 &model);
+  SALD_API void SetNormalMatrix(const glm::mat4 &normalMatrix);
+  SALD_API void SetMaterial(const Material &material);
+  // Directional shadow pass: world space to the light's clip space
+  SALD_API void SetDirectionalLightTransform(const glm::mat4 &lightTransform);
+  // Omni shadow pass: light position, the far plane depths are divided by,
+  // and the six cube face view-projection matrices
+  SALD_API void SetOmniShadowPass(const glm::vec3 &lightPosition,
+                                  GLfloat farPlane,
+                                  const std::vector<glm::mat4> &faceMatrices);
 
 private:
+  enum EngineUniform {
+    Model,
+    NormalMatrix,
+    MaterialSpecularIntensity,
+    MaterialShininess,
+    DirectionalLightTransform,
+    OmniLightPosition,
+    OmniFarPlane,
+    OmniLightMatrices,
+    EngineUniformCount
+  };
+
   GLuint m_RendererID;
-  std::unordered_map<std::string, GLint> m_UniformLocationCache;
+  // Looked up once after linking; -1 where this shader has no such uniform
+  std::array<GLint, EngineUniformCount> m_EngineUniforms{};
 
-  GLint GetUniformLocation(const std::string &name);
+  // After linking: attach the uniform blocks to their binding points, point
+  // the samplers at their texture units, look up the engine uniforms
+  void SetUpEngineInterface();
+  void CheckBlockLayout(const char *blockName, size_t cppSize);
 
-  void CompileShader(const char *vertexCode, const char *fragmentCode);
   void CompileShader(const char *vertexCode, const char *geometryCode,
                      const char *fragmentCode);
   void AddShader(GLuint theProgram, const char *shaderCode, GLenum shaderType);

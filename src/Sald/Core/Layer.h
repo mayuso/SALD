@@ -14,6 +14,9 @@ public:
   SALD_API virtual void OnAttach();
   SALD_API virtual void OnDetach();
   SALD_API virtual void OnUpdate(Timestep ts);
+  // Called after every layer's OnUpdate, in layer order (overlays last), with
+  // the default framebuffer already cleared. Draw with the renderers here.
+  SALD_API virtual void OnRender();
   SALD_API virtual void OnEvent(Event &event);
   SALD_API std ::string &GetName();
 
