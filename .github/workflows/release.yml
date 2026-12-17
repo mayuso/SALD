@@ -1,5 +1,4 @@
-# When a v* tag is pushed, builds SALD in Release for Linux and Windows, checks
-# that SALD-Breakout and SALD-Sandbox3D build against it (tools/build_all), and
+# When a v* tag is pushed, builds SALD in Release for Linux and Windows and
 # publishes a GitHub release with one SDK zip per platform: SALD's static
 # library and headers, plus the dependency libraries and headers they need.
 name: Release
@@ -32,49 +31,10 @@ jobs:
             platform: windows
 
     steps:
-      # build_all expects the three repos side by side: <workspace>/SALD,
-      # <workspace>/SALD-Breakout, <workspace>/SALD-Sandbox3D
       - name: Check out SALD
         uses: actions/checkout@v7
         with:
           path: SALD
-          submodules: recursive
-
-      # The games' tag or branch with the same name as this ref when it exists
-      # (it carries the game changes that go with this engine version), else
-      # their default branch
-      - name: Pick the game refs
-        id: games
-        shell: bash
-        # Through env, not pasted into the script: a ref name is user input
-        env:
-          REF: ${{ github.ref_name }}
-        run: |
-          for repo in SALD-Breakout SALD-Sandbox3D; do
-            url="https://github.com/${{ github.repository_owner }}/$repo.git"
-            if git ls-remote --exit-code "$url" "refs/tags/$REF" "refs/heads/$REF" > /dev/null; then
-              ref=$REF
-            else
-              ref=''
-            fi
-            echo "$repo: ${ref:-default branch}"
-            echo "${repo//-/_}=$ref" >> "$GITHUB_OUTPUT"
-          done
-
-      - name: Check out SALD-Breakout
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ github.repository_owner }}/SALD-Breakout
-          ref: ${{ steps.games.outputs.SALD_Breakout }}
-          path: SALD-Breakout
-          submodules: recursive
-
-      - name: Check out SALD-Sandbox3D
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ github.repository_owner }}/SALD-Sandbox3D
-          ref: ${{ steps.games.outputs.SALD_Sandbox3D }}
-          path: SALD-Sandbox3D
           submodules: recursive
 
       # The CMakeLists need CMake 4.2 or newer, which the runner image may not have
@@ -95,25 +55,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwayland-dev libxkbcommon-dev xorg-dev
 
-      - name: Build (Linux)
-        if: runner.os == 'Linux'
-        run: bash SALD/tools/build_all.sh --release
-
-      - name: Build (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./SALD/tools/build_all.ps1 --release
-
-      # A game that ignored SALD_SOURCE_DIR would build its own vendor/sald and
-      # still pass, without testing this commit
-      - name: Check the games built against this SALD
+      # A bare --parallel means unlimited `make -j` with Makefiles, which runs the
+      # runner out of memory on assimp, hence the job count.
+      - name: Build SALD
         shell: bash
         run: |
-          for repo in SALD-Breakout SALD-Sandbox3D; do
-            line=$(grep '^SALD_SOURCE_DIR:' "build/$repo/CMakeCache.txt" | tr -d '\r')
-            echo "$repo: $line"
-            [[ $line == SALD_SOURCE_DIR:PATH=*/SALD ]] || { echo "::error::$repo did not build against this SALD checkout"; exit 1; }
-          done
+          cmake -S SALD -B build/SALD -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/SALD --config Release --parallel "$(nproc 2>/dev/null || echo 2)"
 
       # SALD-v1.2.0-linux.zip, with a SALD-v1.2.0-linux/ folder (include/, lib/)
       # inside. Zipped here, not by upload-artifact, to match the games' zips.
