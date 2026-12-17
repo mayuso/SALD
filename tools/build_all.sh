@@ -25,6 +25,10 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 sald_dir="$workspace/SALD"
 
+# A bare --parallel means unlimited `make -j` with Makefiles, which runs CI
+# runners out of memory on assimp. Override with SALD_BUILD_JOBS.
+jobs=${SALD_BUILD_JOBS:-$(nproc 2>/dev/null || echo 2)}
+
 # Unique compiler/linker/MSBuild warnings in a log, counted per target.
 # MSBuild repeats each warning in its end-of-build summary, hence sort -u.
 summarize_warnings() {
@@ -62,7 +66,7 @@ build_repo() {
 
     echo "==> $repo ($config)"
     cmake -S "$src" -B "$bin" -DCMAKE_BUILD_TYPE="$config" "$@"
-    cmake --build "$bin" --config "$config" --parallel 2>&1 | tee "$log"
+    cmake --build "$bin" --config "$config" --parallel "$jobs" 2>&1 | tee "$log"
     summary+=("$repo" "$(summarize_warnings "$log")")
 }
 
