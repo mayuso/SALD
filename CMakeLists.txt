@@ -45,4 +45,30 @@ if(PROJECT_IS_TOP_LEVEL)
     install(TARGETS ${PROJECT_NAME}
         DESTINATION lib
     )
+
+    # Everything else a project needs to build against the installed SALD: the
+    # dependency headers that SALD's headers include, and the dependency static
+    # libraries (sald links them PUBLIC). The release workflow zips this.
+    install(DIRECTORY vendor/glad/include/glad vendor/glad/include/KHR vendor/glfw/include/GLFW
+        DESTINATION include
+    )
+
+    install(DIRECTORY vendor/glm/glm vendor/spdlog/include/spdlog vendor/entt/src/entt
+        DESTINATION include
+        FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp" PATTERN "*.inl"
+    )
+
+    install(FILES vendor/stb/stb_image.h
+        DESTINATION include
+    )
+
+    set(SALD_DEPENDENCY_LIBRARIES glad glfw glm assimp spdlog)
+    # assimp builds its own zlib on Windows and uses the system's elsewhere
+    if(TARGET zlibstatic)
+        list(APPEND SALD_DEPENDENCY_LIBRARIES zlibstatic)
+    endif()
+
+    install(TARGETS ${SALD_DEPENDENCY_LIBRARIES}
+        ARCHIVE DESTINATION lib
+    )
 endif()

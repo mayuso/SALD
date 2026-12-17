@@ -43,6 +43,10 @@ cmake --build . --config Release --parallel
 cmake --install . --config Release
 ```
 
+This fills `install/` (pass `--prefix <dir>` to `cmake --install` to put it elsewhere) with `include/` and `lib/`: SALD's static library and headers, plus the dependency libraries and headers they need. Each `v*` tag publishes the same folder as a release zip for Windows and Linux.
+
+To build against it, add `include/` to the include path, link every library in `lib/` (on Linux in this order: `-lsald -lassimp -lglfw3 -lglad -lspdlog -lglm -lz`, the last one the system zlib), compile as C++20 and define `SALD_API=` and `SPDLOG_COMPILED_LIB`. With MSVC, also compile with `/utf-8` (spdlog's bundled fmt requires it) and use the same runtime as the release build (the default, `/MD`).
+
 ### Other useful commands (mainly for me)
 
 ```bash

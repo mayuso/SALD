@@ -1,0 +1,156 @@
+# When a v* tag is pushed, builds SALD in Release for Linux and Windows, checks
+# that SALD-Breakout and SALD-Sandbox3D build against it (tools/build_all), and
+# publishes a GitHub release with one SDK zip per platform: SALD's static
+# library and headers, plus the dependency libraries and headers they need.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  # Runs the whole build from the Actions tab without a tag (to test it); the
+  # zips stay as a workflow artifact and no release is made.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # Job 1: build everything, install SALD (cmake --install) and zip it, per platform
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+
+    steps:
+      # build_all expects the three repos side by side: <workspace>/SALD,
+      # <workspace>/SALD-Breakout, <workspace>/SALD-Sandbox3D
+      - name: Check out SALD
+        uses: actions/checkout@v7
+        with:
+          path: SALD
+          submodules: recursive
+
+      # The games' tag or branch with the same name as this ref when it exists
+      # (it carries the game changes that go with this engine version), else
+      # their default branch
+      - name: Pick the game refs
+        id: games
+        shell: bash
+        # Through env, not pasted into the script: a ref name is user input
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          for repo in SALD-Breakout SALD-Sandbox3D; do
+            url="https://github.com/${{ github.repository_owner }}/$repo.git"
+            if git ls-remote --exit-code "$url" "refs/tags/$REF" "refs/heads/$REF" > /dev/null; then
+              ref=$REF
+            else
+              ref=''
+            fi
+            echo "$repo: ${ref:-default branch}"
+            echo "${repo//-/_}=$ref" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Check out SALD-Breakout
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/SALD-Breakout
+          ref: ${{ steps.games.outputs.SALD_Breakout }}
+          path: SALD-Breakout
+          submodules: recursive
+
+      - name: Check out SALD-Sandbox3D
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/SALD-Sandbox3D
+          ref: ${{ steps.games.outputs.SALD_Sandbox3D }}
+          path: SALD-Sandbox3D
+          submodules: recursive
+
+      # The CMakeLists need CMake 4.2 or newer, which the runner image may not have
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      - name: Install CMake
+        shell: bash
+        run: |
+          python -m pip install --upgrade 'cmake>=4.2,<5'
+          cmake --version
+
+      # GLFW builds for both X11 and Wayland (vendor/glfw/docs/compile.md)
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev xorg-dev
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: bash SALD/tools/build_all.sh --release
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./SALD/tools/build_all.ps1 --release
+
+      # A game that ignored SALD_SOURCE_DIR would build its own vendor/sald and
+      # still pass, without testing this commit
+      - name: Check the games built against this SALD
+        shell: bash
+        run: |
+          for repo in SALD-Breakout SALD-Sandbox3D; do
+            line=$(grep '^SALD_SOURCE_DIR:' "build/$repo/CMakeCache.txt" | tr -d '\r')
+            echo "$repo: $line"
+            [[ $line == SALD_SOURCE_DIR:PATH=*/SALD ]] || { echo "::error::$repo did not build against this SALD checkout"; exit 1; }
+          done
+
+      # SALD-v1.2.0-linux.zip, with a SALD-v1.2.0-linux/ folder (include/, lib/)
+      # inside. Zipped here, not by upload-artifact, to match the games' zips.
+      - name: Install and zip
+        shell: bash
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          package="SALD-${REF//\//-}-${{ matrix.platform }}"
+          cmake --install build/SALD --config Release --prefix "$package"
+          cmake -E tar cf "$package.zip" --format=zip "$package"
+          ls -la "$package/lib" "$package.zip"
+          echo "PACKAGE=$package" >> "$GITHUB_ENV"
+
+      # Kept for the release job (and as the result of a workflow_dispatch run)
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.platform }}
+          path: ${{ env.PACKAGE }}.zip
+          retention-days: 1
+
+  # Job 2: download both zips and create the release once
+  release:
+    name: Create Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: binaries-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create release and upload
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          make_latest: true
