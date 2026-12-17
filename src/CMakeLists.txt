@@ -9,33 +9,41 @@ target_sources(sald
     PRIVATE
     Platform/OpenGL/OpenGLRendererAPI.cpp
     Platform/OpenGL/OpenGLContext.cpp
+    Platform/OpenGL/OpenGLMesh.cpp
+    Platform/OpenGL/OpenGLQuadBuffer.cpp
+    Platform/OpenGL/OpenGLShader.cpp
+    Platform/OpenGL/OpenGLShadowMap.cpp
+    Platform/OpenGL/OpenGLSkybox.cpp
+    Platform/OpenGL/OpenGLTexture.cpp
+    Platform/OpenGL/OpenGLUniformBuffer.cpp
 
     Sald/Renderer/RendererAPI.cpp
 
+    Sald/Assets/AssetManager.cpp
+    Sald/Assets/ExecutableFolder.cpp
+
     Sald/Core/Application.cpp
+    Sald/Core/ApplicationOptions.cpp
     Sald/Core/Input.cpp
     Sald/Core/Layer.cpp
     Sald/Core/LayerStack.cpp
     Sald/Core/Log.cpp
     Sald/Core/Window.cpp
 
-    Sald/Light/DirectionalLight.cpp
-    Sald/Light/Light.cpp
+    Sald/Light/Lighting.cpp
     Sald/Light/OmniShadowMap.cpp
-    Sald/Light/PointLight.cpp
     Sald/Light/ShadowMap.cpp
-    Sald/Light/SpotLight.cpp
 
     Sald/Renderer/GraphicsContext.cpp
-    Sald/Renderer/Material.cpp
     Sald/Renderer/RenderCommand.cpp
+    Sald/Renderer/QuadBuffer.cpp
     Sald/Renderer/Renderer.cpp
     Sald/Renderer/Shader.cpp
-    Sald/Renderer/ShaderManager.cpp
+    Sald/Renderer/ShaderData.cpp
+    Sald/Renderer/ShaderLibrary.cpp
     Sald/Renderer/Texture.cpp
-    Sald/Renderer/TextureManager.cpp
+    Sald/Renderer/UniformBuffer.cpp
 
-    Sald/Renderer/2D/SpriteRenderer.cpp
     Sald/Renderer/2D/Renderer2D.cpp
 
     Sald/Renderer/3D/Mesh.cpp
@@ -43,15 +51,35 @@ target_sources(sald
     Sald/Renderer/3D/Renderer3D.cpp
 
     Sald/Scene/Camera.cpp
-    Sald/Scene/Entity.cpp
+    Sald/Scene/CameraController.cpp
+    Sald/Scene/Components.cpp
+    Sald/Scene/OrthographicCamera.cpp
+    Sald/Scene/Scene.cpp
+    Sald/Scene/SceneSystems.cpp
 
+    Sald/Utils/Screenshot.cpp
     Sald/Utils/Utils.cpp
     Sald/Utils/TimeManager.cpp
     Sald/Utils/Timer.cpp
 
-    Sald/Object.cpp
     Sald/Skybox.cpp
 )
+
+# Engine shaders (src/Shaders) are compiled into the library as byte arrays,
+# regenerated whenever a shader file changes
+file(GLOB SALD_SHADER_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/Shaders/*)
+set(SALD_EMBEDDED_SHADERS ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedShaders.cpp)
+add_custom_command(
+    OUTPUT ${SALD_EMBEDDED_SHADERS}
+    COMMAND ${CMAKE_COMMAND}
+        -DSHADER_DIR=${CMAKE_CURRENT_LIST_DIR}/Shaders
+        -DOUTPUT=${SALD_EMBEDDED_SHADERS}
+        -P ${PROJECT_SOURCE_DIR}/cmake/EmbedShaders.cmake
+    DEPENDS ${SALD_SHADER_FILES} ${PROJECT_SOURCE_DIR}/cmake/EmbedShaders.cmake
+    COMMENT "Embedding SALD shaders"
+    VERBATIM
+)
+target_sources(sald PRIVATE ${SALD_EMBEDDED_SHADERS})
 
 target_include_directories(sald
     PUBLIC
@@ -64,7 +92,11 @@ target_include_directories(sald
     ${CMAKE_CURRENT_LIST_DIR}/../vendor/spdlog/include
 )
 
-target_link_libraries(${PROJECT_NAME} PUBLIC glad glfw glm assimp spdlog)
+target_link_libraries(${PROJECT_NAME} PUBLIC glad glfw glm assimp spdlog EnTT::EnTT)
+
+# Debug-only engine features (F5 asset reload). Not NDEBUG: UNIX Release flags
+# above replace CMake's defaults, -DNDEBUG included
+target_compile_definitions(${PROJECT_NAME} PRIVATE $<$<CONFIG:Debug>:SALD_DEBUG>)
 
 # SALD_API marks symbols as dllexport/dllimport, which only applies to a shared
 # build. For a static library it must expand to nothing, otherwise consumers

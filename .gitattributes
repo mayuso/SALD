@@ -1,0 +1,4 @@
+# Shell scripts must keep LF endings, or bash fails on \r after checkout
+*.sh text eol=lf
+# Baseline screenshots are binary: never convert line endings in them
+*.png binary

@@ -1,24 +1,18 @@
 #pragma once
-#include "Sald/Core/Core.h"
-
-#include "Sald/Renderer/Shader.h"
-
-#include <glad/glad.h>
+#include "Sald/Assets/AssetHandle.h"
 
 namespace Sald
 {
-    class Material
+    class Texture;
+
+    // How Renderer3D shades a surface: its specular response (read by the lit
+    // shader, Shader::SetMaterial) and its texture
+    struct Material
     {
-    public:
-        SALD_API Material();
-        SALD_API Material(GLfloat sIntensity, GLfloat shine);
-        SALD_API ~Material();
-
-        SALD_API void UseMaterial(Shader *shader);
-
-    private:
-        GLfloat m_SpecularIntensity;
-        GLfloat m_Shininess; // A.K.A specular power
+        float SpecularIntensity = 0.0f;
+        float Shininess = 0.0f; // A.K.A specular power
+        // Used for meshes; empty: plain white. Models use their own textures.
+        AssetHandle<Sald::Texture> Texture;
     };
 
 }

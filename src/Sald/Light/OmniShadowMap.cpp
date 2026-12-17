@@ -2,58 +2,50 @@
 #include "OmniShadowMap.h"
 
 #include "Sald/Core/Log.h"
+#include "Sald/Renderer/ShaderLibrary.h"
 
-Sald::OmniShadowMap::OmniShadowMap() : ShadowMap() {}
+// Creating and binding the cube map: Platform/OpenGL/OpenGLShadowMap.cpp
 
-Sald::OmniShadowMap::~OmniShadowMap()
+#include <glm/gtc/matrix_transform.hpp>
+
+Sald::OmniShadowMap::OmniShadowMap(GLuint size, GLfloat nearPlane, GLfloat farPlane)
+    : m_FarPlane(farPlane)
 {
+    Init(size, size);
+    float aspect = (float)size / (float)size;
+    m_Projection = glm::perspective(glm::radians(90.f), aspect, nearPlane, farPlane);
 }
 
-bool Sald::OmniShadowMap::Init(GLuint width, GLuint height)
+Sald::Shader &Sald::OmniShadowMap::BeginPass(const glm::vec3 &lightPosition)
 {
-    m_ShadowWidth = width;
-    m_ShadowHeight = height;
-
-    glGenFramebuffers(1, &m_FBO);
-
-    glGenTextures(1, &m_ShadowMap);
-    glBindTexture(GL_TEXTURE_CUBE_MAP, m_ShadowMap);
-
-    // 6 textures because it is a cube
-    for (size_t i = 0; i < 6; i++)
-    {
-        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_DEPTH_COMPONENT, m_ShadowWidth, m_ShadowHeight, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
-    }
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-
+    Shader &shader = ShaderLibrary::Get(EngineShader::OmniShadow);
+    shader.Bind();
     CreateFrameBuffer();
-    glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, m_ShadowMap, 0);
-
-    glDrawBuffer(GL_NONE);
-    glReadBuffer(GL_NONE);
-
-    GLenum Status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-
-    if (Status != GL_FRAMEBUFFER_COMPLETE)
-    {
-        SALD_CORE_ERROR("Framebuffer error: {0}", Status);
-        DeleteFrameBuffer(); // do not leave the broken framebuffer bound
-        return false;
-    }
-
-    DeleteFrameBuffer();
-
-    return true;
+    shader.SetOmniShadowPass(lightPosition, m_FarPlane, CalculateFaceTransforms(lightPosition));
+    return shader;
 }
 
-void Sald::OmniShadowMap::Read(GLenum texUnit)
+GLfloat Sald::OmniShadowMap::GetFarPlane() const
 {
-    // The base class binds to GL_TEXTURE_2D, which is GL_INVALID_OPERATION for
-    // a cube map and leaves the sampler without a texture
-    glActiveTexture(texUnit);
-    glBindTexture(GL_TEXTURE_CUBE_MAP, m_ShadowMap);
+    return m_FarPlane;
+}
+
+std::vector<glm::mat4> Sald::OmniShadowMap::CalculateFaceTransforms(const glm::vec3 &position) const
+{
+    std::vector<glm::mat4> lightTransforms;
+    lightTransforms.reserve(6);
+    lightTransforms.push_back(m_Projection *
+                              glm::lookAt(position, position + glm::vec3(1.0, 0.0, 0.0), glm::vec3(0.0, -1.0, 0.0)));
+    lightTransforms.push_back(m_Projection *
+                              glm::lookAt(position, position + glm::vec3(-1.0, 0.0, 0.0), glm::vec3(0.0, -1.0, 0.0)));
+    lightTransforms.push_back(m_Projection *
+                              glm::lookAt(position, position + glm::vec3(0.0, 1.0, 0.0), glm::vec3(0.0, 0.0, 1.0)));
+    lightTransforms.push_back(m_Projection *
+                              glm::lookAt(position, position + glm::vec3(0.0, -1.0, 0.0), glm::vec3(0.0, 0.0, -1.0)));
+    lightTransforms.push_back(m_Projection *
+                              glm::lookAt(position, position + glm::vec3(0.0, 0.0, 1.0), glm::vec3(0.0, -1.0, 0.0)));
+    lightTransforms.push_back(m_Projection *
+                              glm::lookAt(position, position + glm::vec3(0.0, 0.0, -1.0), glm::vec3(0.0, -1.0, 0.0)));
+
+    return lightTransforms;
 }

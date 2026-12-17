@@ -161,11 +161,6 @@ GLfloat Sald::Window::GetBufferWidth() { return (GLfloat)m_Data.BufferWidth; }
 GLfloat Sald::Window::GetBufferHeight() { return (GLfloat)m_Data.BufferHeight; }
 bool Sald::Window::GetShouldClose() { return glfwWindowShouldClose(m_MainWindow); }
 
-bool *Sald::Window::GetKeys()
-{
-    return m_Keys;
-}
-
 void Sald::Window::ShowFPS()
 {
     double fpsCount = TimeManager::Instance().CalculateFrameRate(false);
@@ -203,6 +198,14 @@ void Sald::Window::SetCursorEnabled(bool enabled)
     {
         glfwSetInputMode(m_MainWindow, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     }
+}
+
+void Sald::Window::SetSize(int width, int height)
+{
+    glfwSetWindowSize(m_MainWindow, width, height);
+    // The callbacks may only run at the next poll; the frame drawn before then
+    // must already use the new framebuffer size
+    glfwGetFramebufferSize(m_MainWindow, &m_Data.BufferWidth, &m_Data.BufferHeight);
 }
 
 void Sald::Window::SetEventCallback(const EventCallbackFn &callback)

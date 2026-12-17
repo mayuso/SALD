@@ -1,47 +1,60 @@
 #include "saldpch.h"
 #include "Skybox.h"
-#include "Sald/Utils/Utils.h"
 #include "Sald/Core/Log.h"
+
+#include "stb_image.h"
+
+#include <utility>
 
 Sald::Skybox::Skybox()
 {
 }
 
-Sald::Skybox::Skybox(std::vector<std::string> faceLocations)
+Sald::Skybox::~Skybox()
 {
-    if (faceLocations.size() < 6)
+    Clear();
+}
+
+Sald::Skybox::Skybox(Skybox &&other) noexcept
+    : m_Mesh(std::move(other.m_Mesh)), m_TextureID(std::exchange(other.m_TextureID, 0)),
+      m_Validated(other.m_Validated)
+{
+}
+
+Sald::Skybox &Sald::Skybox::operator=(Skybox &&other) noexcept
+{
+    if (this != &other)
     {
-        SALD_CORE_ERROR("Skybox needs 6 face textures, got {0}", faceLocations.size());
-        return;
+        Clear();
+        m_Mesh = std::move(other.m_Mesh);
+        m_TextureID = std::exchange(other.m_TextureID, 0);
+        m_Validated = other.m_Validated;
     }
+    return *this;
+}
 
-    // Shader setup
-    skyShader = new Shader();
-    skyShader->CreateFromFiles("Shaders/skybox.vert", "Shaders/skybox.frag");
+bool Sald::Skybox::Load(const Faces &faces)
+{
+    Clear();
 
-    // Texture setup
-    glGenTextures(1, &textureId);
-    glBindTexture(GL_TEXTURE_CUBE_MAP, textureId);
-
-    int width, height, bitDepth;
-    for (size_t i = 0; i < 6; i++)
+    std::array<FaceImage, 6> images;
+    bool decoded = true;
+    for (size_t i = 0; i < faces.size() && decoded; i++)
     {
-        unsigned char *texData = stbi_load(faceLocations[i].c_str(), &width, &height, &bitDepth, 0);
-        if (!texData)
+        FaceImage &image = images[i];
+        image.Pixels = stbi_load(faces[i].string().c_str(), &image.Width, &image.Height, &image.Channels, 0);
+        if (!image.Pixels)
         {
-            SALD_CORE_ERROR("Failed to find: {0}", faceLocations[i].c_str());
-            return;
+            SALD_CORE_ERROR("Failed to load skybox face {0}: {1}", faces[i].string(), stbi_failure_reason());
+            decoded = false;
         }
-        GLenum format = Utils::GetFormat(bitDepth);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // stb rows are tightly packed
-        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, texData);
-        stbi_image_free(texData);
     }
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    if (decoded)
+        UploadCubeMap(images);
+    for (FaceImage &image : images)
+        stbi_image_free(image.Pixels);
+    if (!decoded)
+        return false;
 
     // Mesh setup
     unsigned int skyboxIndices[] = {
@@ -75,37 +88,6 @@ Sald::Skybox::Skybox(std::vector<std::string> faceLocations)
         -1.0f, -1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
         1.0f, -1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 
-    skyMesh = new Mesh(skyboxVertices, skyboxIndices, 64, 36, true);
-}
-
-void Sald::Skybox::DrawSkybox(glm::mat4 viewMatrix, glm::mat4 projectionMatrix)
-{
-    // Default-constructed, or a face texture failed to load
-    if (!skyMesh || !skyShader)
-        return;
-
-    viewMatrix = glm::mat4(glm::mat3(viewMatrix));
-
-    glDepthMask(GL_FALSE);
-
-    skyShader->Bind();
-
-    skyShader->SetMat4("projection", projectionMatrix);
-    skyShader->SetMat4("view", viewMatrix);
-
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_CUBE_MAP, textureId);
-
-    if (!m_Validated)
-    {
-        skyShader->Validate();
-        m_Validated = true;
-    }
-    skyMesh->RenderMesh();
-
-    glDepthMask(GL_TRUE);
-}
-
-Sald::Skybox::~Skybox()
-{
+    m_Mesh = std::make_unique<Mesh>(skyboxVertices, skyboxIndices, 64, 36, true);
+    return true;
 }

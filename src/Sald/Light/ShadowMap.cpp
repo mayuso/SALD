@@ -1,85 +1,53 @@
 #include "saldpch.h"
 #include "ShadowMap.h"
 #include "Sald/Core/Log.h"
+#include "Sald/Renderer/ShaderLibrary.h"
 
-Sald::ShadowMap::ShadowMap()
+// Creating, binding and deleting the GL objects: Platform/OpenGL/OpenGLShadowMap.cpp
+
+#include <utility>
+
+Sald::ShadowMap::ShadowMap(GLuint width, GLuint height)
 {
-    m_FBO = 0;
-    m_ShadowMap = 0;
+    Init(width, height);
 }
 
-bool Sald::ShadowMap::Init(GLuint width, GLuint height)
+Sald::ShadowMap::ShadowMap(ShadowMap &&other) noexcept
+    : m_FBO(std::exchange(other.m_FBO, 0)),
+      m_ShadowMap(std::exchange(other.m_ShadowMap, 0)),
+      m_ShadowWidth(other.m_ShadowWidth),
+      m_ShadowHeight(other.m_ShadowHeight)
 {
-    m_ShadowWidth = width;
-    m_ShadowHeight = height;
+}
 
-    glGenFramebuffers(1, &m_FBO);
+Sald::ShadowMap &Sald::ShadowMap::operator=(ShadowMap &&other) noexcept
+{
+    std::swap(m_FBO, other.m_FBO);
+    std::swap(m_ShadowMap, other.m_ShadowMap);
+    std::swap(m_ShadowWidth, other.m_ShadowWidth);
+    std::swap(m_ShadowHeight, other.m_ShadowHeight);
+    return *this;
+}
 
-    glGenTextures(1, &m_ShadowMap);
-    glBindTexture(GL_TEXTURE_2D, m_ShadowMap);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, width, height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
-    float borderColor[] = {1.0f, 1.0f, 1.0f, 1.0f};
-    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, borderColor);
-
+Sald::Shader &Sald::ShadowMap::BeginPass(const glm::mat4 &lightTransform)
+{
+    Shader &shader = ShaderLibrary::Get(EngineShader::DirectionalShadow);
+    shader.Bind();
     CreateFrameBuffer();
-    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_ShadowMap, 0);
+    shader.SetDirectionalLightTransform(lightTransform);
+    return shader;
+}
 
-    glDrawBuffer(GL_NONE);
-    glReadBuffer(GL_NONE);
-
-    GLenum Status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-
-    if (Status != GL_FRAMEBUFFER_COMPLETE)
-    {
-        SALD_CORE_ERROR("Framebuffer error: {0}", Status);
-        DeleteFrameBuffer(); // do not leave the broken framebuffer bound
-        return false;
-    }
+void Sald::ShadowMap::EndPass()
+{
     DeleteFrameBuffer();
-
-    return true;
 }
 
-void Sald::ShadowMap::CreateFrameBuffer()
-{
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_FBO);
-    glViewport(0, 0, GetShadowWidth(), GetShadowHeight());
-    glClear(GL_DEPTH_BUFFER_BIT);
-}
-
-void Sald::ShadowMap::DeleteFrameBuffer()
-{
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-}
-
-void Sald::ShadowMap::Read(GLenum texUnit)
-{
-    glActiveTexture(texUnit);
-    glBindTexture(GL_TEXTURE_2D, m_ShadowMap);
-}
-
-GLuint Sald::ShadowMap::GetShadowWidth()
+GLuint Sald::ShadowMap::GetShadowWidth() const
 {
     return m_ShadowWidth;
 }
-GLuint Sald::ShadowMap::GetShadowHeight()
+GLuint Sald::ShadowMap::GetShadowHeight() const
 {
     return m_ShadowHeight;
-}
-
-Sald::ShadowMap::~ShadowMap()
-{
-    if (m_FBO)
-    {
-        glDeleteFramebuffers(1, &m_FBO);
-    }
-
-    if (m_ShadowMap)
-    {
-        glDeleteTextures(1, &m_ShadowMap);
-    }
 }

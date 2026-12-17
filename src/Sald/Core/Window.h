@@ -24,12 +24,13 @@ namespace Sald
         SALD_API GLfloat GetBufferHeight();
         SALD_API bool GetShouldClose();
 
-        SALD_API bool *GetKeys();
-
         SALD_API void ShowFPS();
         SALD_API void SetVSync(bool vSync);
         SALD_API bool GetVSync();
         SALD_API void SetCursorEnabled(bool enabled);
+        // Resizes the window (screen coordinates); the size callbacks run as
+        // for a user resize, and the framebuffer size is read back at once
+        SALD_API void SetSize(int width, int height);
 
         using EventCallbackFn = std::function<void(Event &)>;
         SALD_API void SetEventCallback(const EventCallbackFn &callback);
@@ -41,8 +42,6 @@ namespace Sald
 
         // Last value written to the window title, so it is only rewritten when it changes
         double m_DisplayedFPS = -1.0;
-
-        bool m_Keys[1024] = {};
 
         struct WindowData
         {
