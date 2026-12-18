@@ -7,6 +7,12 @@
 
 namespace Sald
 {
+    enum class TextureFilter
+    {
+        Linear, // smooth, with mipmaps
+        Nearest // hard pixel edges, for pixel art
+    };
+
     class Texture
     {
     public:
@@ -29,11 +35,21 @@ namespace Sald
         SALD_API void Use(GLuint textureUnit = 0) const;
         SALD_API void Clear();
 
+        // Pixels; 0 x 0 before a successful Load
+        int GetWidth() const { return m_Width; }
+        int GetHeight() const { return m_Height; }
+
+        // Linear by default. Applies to everything that draws this texture.
+        SALD_API void SetFilter(TextureFilter filter);
+        // AssetManager: a reloaded file keeps the settings of the old texture
+        void CopySettings(const Texture &other) { SetFilter(other.m_Filter); }
+
     private:
         void Upload(GLenum format, const unsigned char *pixels);
 
         GLuint m_TextureID = 0;
         int m_Width = 0, m_Height = 0, m_BitDepth = 0;
+        TextureFilter m_Filter = TextureFilter::Linear;
     };
 
 }

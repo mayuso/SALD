@@ -24,7 +24,8 @@ Sald::Texture::~Texture()
 
 Sald::Texture::Texture(Texture &&other) noexcept
     : m_TextureID(std::exchange(other.m_TextureID, 0)),
-      m_Width(other.m_Width), m_Height(other.m_Height), m_BitDepth(other.m_BitDepth)
+      m_Width(other.m_Width), m_Height(other.m_Height), m_BitDepth(other.m_BitDepth),
+      m_Filter(other.m_Filter)
 {
 }
 
@@ -37,6 +38,7 @@ Sald::Texture &Sald::Texture::operator=(Texture &&other) noexcept
         m_Width = other.m_Width;
         m_Height = other.m_Height;
         m_BitDepth = other.m_BitDepth;
+        m_Filter = other.m_Filter;
     }
     return *this;
 }

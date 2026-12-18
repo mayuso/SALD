@@ -3,9 +3,8 @@
 
 #include "Sald/Assets/ExecutableFolder.h"
 #include "Sald/Core/Log.h"
-#include "Sald/Renderer/3D/Model.h"
+#include "Sald/Renderer/2D/Font.h"
 #include "Sald/Renderer/Texture.h"
-#include "Sald/Skybox.h"
 
 #include <algorithm>
 #include <system_error>
@@ -106,29 +105,13 @@ Sald::AssetHandle<Sald::Texture> Sald::AssetManager::Load<Sald::Texture>(const s
 }
 
 template <>
-Sald::AssetHandle<Sald::Model> Sald::AssetManager::Load<Sald::Model>(const std::filesystem::path &path)
+Sald::AssetHandle<Sald::Font> Sald::AssetManager::Load<Sald::Font>(const std::filesystem::path &path)
 {
-    return GetOrLoad<Model>(
+    return GetOrLoad<Font>(
         {path},
-        [this](const Paths &files) {
-            auto model = std::make_shared<Model>();
-            return model->Load(files[0], *this) ? model : nullptr;
-        },
-        [](const Model &model, const Paths &files) {
-            Paths sources = model.GetSourceFiles();
-            return sources.empty() ? files : sources;
-        });
-}
-
-Sald::AssetHandle<Sald::Skybox> Sald::AssetManager::LoadSkybox(const std::array<std::filesystem::path, 6> &faces)
-{
-    return GetOrLoad<Skybox>(
-        Paths(faces.begin(), faces.end()),
         [](const Paths &files) {
-            Skybox::Faces resolved;
-            std::copy(files.begin(), files.end(), resolved.begin());
-            auto skybox = std::make_shared<Skybox>();
-            return skybox->Load(resolved) ? skybox : nullptr;
+            auto font = std::make_shared<Font>();
+            return font->Load(files[0]) ? font : nullptr;
         },
-        [](const Skybox &, const Paths &files) { return files; });
+        [](const Font &, const Paths &files) { return files; });
 }

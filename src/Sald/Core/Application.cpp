@@ -14,6 +14,11 @@ Sald::Application *Sald::Application::s_Instance = nullptr;
 
 Sald::Application::Application(GLint windowWidth, GLint windowHeight,
                                const ApplicationOptions &options)
+    : Application(WindowConfig{.Width = windowWidth, .Height = windowHeight},
+                  options) {}
+
+Sald::Application::Application(const WindowConfig &window,
+                               const ApplicationOptions &options)
     : m_Options(options) {
   Log::Init();
 
@@ -25,7 +30,7 @@ Sald::Application::Application(GLint windowWidth, GLint windowHeight,
     m_Assets.SetRoot(m_Options.AssetRoot);
   SALD_CORE_LOG("Asset root: {0}", m_Assets.GetRoot().string());
 
-  m_MainWindow = std::make_shared<Window>(windowWidth, windowHeight);
+  m_MainWindow = std::make_shared<Window>(window);
   m_MainWindow->Init();
   m_MainWindow->SetEventCallback(BIND_EVENT_FN(Application::OnEvent));
   m_MainWindow->SetCursorEnabled(true);
@@ -42,65 +47,73 @@ Sald::Application::~Application() {
 }
 
 int Sald::Application::Run() {
-  bool screenshotWritten = false;
-
   while (m_Running) {
-    // Keep the absolute time as a double: a float loses sub-millisecond
-    // precision after a few hours of uptime, only the delta fits in one
-    double time = glfwGetTime();
-    // Cap the step so a stall (window drag, breakpoint, first frame) does not
-    // produce a huge delta that makes fast objects tunnel through others
-    constexpr double maxTimestep = 1.0 / 30.0;
-    Timestep timestep =
-        static_cast<float>(std::min(time - m_LastFrameTime, maxTimestep));
-    m_LastFrameTime = time;
-    // --fixed-dt: the same steps every run, whatever the frame rate
-    if (m_Options.FixedTimestep)
-      timestep = 1.0f / 60.0f;
+    const Timestep timestep = NextTimestep();
+    Input::BeginFrame(timestep);
 
     if (!m_Minimized) {
       for (Layer *layer : m_LayerStack)
         layer->OnUpdate(timestep);
-
-      // Framebuffer size in pixels: differs from the window size on HiDPI
-      // displays, and is 0 x 0 while minimized
-      const uint32_t bufferWidth =
-          static_cast<uint32_t>(m_MainWindow->GetBufferWidth());
-      const uint32_t bufferHeight =
-          static_cast<uint32_t>(m_MainWindow->GetBufferHeight());
-      if (bufferWidth > 0 && bufferHeight > 0) {
-        Renderer::BeginFrame(bufferWidth, bufferHeight, m_ClearColor);
-        for (Layer *layer : m_LayerStack)
-          layer->OnRender();
-        ++m_FrameCount;
-
-        // Read the frame before the window swaps it away: the back buffer is
-        // undefined after a swap
-        if (m_Options.IsCaptureMode() && m_FrameCount >= m_Options.Frames) {
-          screenshotWritten = SaveScreenshot(m_Options.ScreenshotPath,
-                                             bufferWidth, bufferHeight);
-          // The stats of the captured frame, next to the PNG
-          if (!SaveRendererStats(m_Options.ScreenshotPath + ".json",
-                                 m_FrameCount, Renderer::GetStats()))
-            screenshotWritten = false;
-          m_Running = false;
-        }
-      }
+      RenderFrame();
     }
     m_MainWindow->OnUpdate();
-
-    // --size: resize after the first frame, so the renderers have already
-    // drawn (and sized their state for) the original size
-    if (m_FrameCount == 1 && m_Options.WindowWidth > 0 && !m_Resized) {
-      m_MainWindow->SetSize(static_cast<int>(m_Options.WindowWidth),
-                            static_cast<int>(m_Options.WindowHeight));
-      m_Resized = true;
-    }
+    ApplySizeOption();
   }
 
-  if (m_Options.IsCaptureMode() && !screenshotWritten)
-    return 1;
-  return 0;
+  return m_Options.IsCaptureMode() && !m_CaptureWritten ? 1 : 0;
+}
+
+Sald::Timestep Sald::Application::NextTimestep() {
+  // Keep the absolute time as a double: a float loses sub-millisecond
+  // precision after a few hours of uptime, only the delta fits in one
+  const double time = glfwGetTime();
+  const double elapsed = time - m_LastFrameTime;
+  m_LastFrameTime = time;
+
+  // --fixed-dt: the same steps every run, whatever the frame rate
+  if (m_Options.FixedTimestep)
+    return 1.0f / 60.0f;
+
+  // Cap the step so a stall (window drag, breakpoint, first frame) does not
+  // produce a huge delta that makes fast objects tunnel through others
+  constexpr double maxTimestep = 1.0 / 30.0;
+  return static_cast<float>(std::min(elapsed, maxTimestep));
+}
+
+void Sald::Application::RenderFrame() {
+  // Framebuffer size in pixels: differs from the window size on HiDPI
+  // displays, and is 0 x 0 while minimized
+  const uint32_t width = static_cast<uint32_t>(m_MainWindow->GetBufferWidth());
+  const uint32_t height =
+      static_cast<uint32_t>(m_MainWindow->GetBufferHeight());
+  if (width == 0 || height == 0)
+    return;
+
+  Renderer::BeginFrame(width, height, m_ClearColor);
+  for (Layer *layer : m_LayerStack)
+    layer->OnRender();
+  ++m_FrameCount;
+
+  if (m_Options.IsCaptureMode() && m_FrameCount >= m_Options.Frames)
+    CaptureFrame(width, height);
+}
+
+void Sald::Application::CaptureFrame(uint32_t width, uint32_t height) {
+  const std::string &path = m_Options.ScreenshotPath;
+  const bool imageWritten = SaveScreenshot(path, width, height);
+  // The stats of the captured frame, next to the PNG
+  const bool statsWritten =
+      SaveRendererStats(path + ".json", m_FrameCount, Renderer::GetStats());
+  m_CaptureWritten = imageWritten && statsWritten;
+  Close();
+}
+
+void Sald::Application::ApplySizeOption() {
+  if (m_Resized || m_FrameCount != 1 || m_Options.WindowWidth == 0)
+    return;
+  m_MainWindow->SetSize(static_cast<int>(m_Options.WindowWidth),
+                        static_cast<int>(m_Options.WindowHeight));
+  m_Resized = true;
 }
 
 void Sald::Application::OnEvent(Event &e) {
@@ -111,6 +124,17 @@ void Sald::Application::OnEvent(Event &e) {
   // Capture mode ignores the keyboard and mouse, so runs repeat exactly
   if (m_Options.IsCaptureMode() && e.IsInCategory(EventCategoryInput))
     return;
+
+  // Input sees every key, whether or not a layer handles the event
+  dispatcher.Dispatch<Sald::KeyPressedEvent>([](KeyPressedEvent &key) {
+    if (!key.IsRepeat())
+      Input::OnKeyPressed(key.GetKeyCode());
+    return false;
+  });
+  dispatcher.Dispatch<Sald::KeyReleasedEvent>([](KeyReleasedEvent &key) {
+    Input::OnKeyReleased(key.GetKeyCode());
+    return false;
+  });
 
 #ifdef SALD_DEBUG
   // F5 reloads the textures and models whose files changed (debug builds)
@@ -128,8 +152,10 @@ void Sald::Application::OnEvent(Event &e) {
   }
 }
 
+void Sald::Application::Close() { m_Running = false; }
+
 bool Sald::Application::OnWindowClose(Sald::WindowCloseEvent &e) {
-  m_Running = false;
+  Close();
   return true;
 }
 

@@ -66,8 +66,7 @@ namespace Sald
         SALD_API static void EndScene();
 
     private:
-        friend class Renderer;
-        // Need the GL context; called by Renderer::Init / Renderer::Shutdown
+        // Need the GL context; called by the first BeginScene and by Renderer::Shutdown
         static void Init();
         static void Shutdown();
 

@@ -1,7 +1,6 @@
 #include "saldpch.h"
 #include "Sald/Renderer/Renderer.h"
 #include "Sald/Renderer/2D/Renderer2D.h"
-#include "Sald/Renderer/3D/Renderer3D.h"
 #include "Sald/Renderer/RenderCommand.h"
 #include "Sald/Renderer/ShaderData.h"
 #include "Sald/Renderer/ShaderLibrary.h"
@@ -9,21 +8,28 @@
 namespace
 {
     glm::uvec2 s_FramebufferSize = {0, 0};
+    std::vector<void (*)()> s_ShutdownFunctions;
 }
 
 void Sald::Renderer::Init()
 {
     ShaderData::Init();
     Renderer2D::Init();
-    Renderer3D::Init();
 }
 
 void Sald::Renderer::Shutdown()
 {
-    Renderer3D::Shutdown();
+    for (void (*shutdown)() : s_ShutdownFunctions)
+        shutdown();
+    s_ShutdownFunctions.clear();
     Renderer2D::Shutdown();
     ShaderLibrary::Shutdown();
     ShaderData::Shutdown();
+}
+
+void Sald::Renderer::AtShutdown(void (*shutdown)())
+{
+    s_ShutdownFunctions.push_back(shutdown);
 }
 
 void Sald::Renderer::BeginFrame(uint32_t width, uint32_t height, const glm::vec4 &clearColor)

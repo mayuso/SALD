@@ -1,4 +1,5 @@
-// Some of this should probably be removed, SALD applications don't need access to all files
+// SALD's core and 2D API (the sald library). For 3D, link sald3d and include sald3d.h.
+#pragma once
 
 // --- Assets ---
 #include "Sald/Assets/AssetHandle.h"
@@ -7,12 +8,14 @@
 // --- Core ----
 #include "Sald/Core/Application.h"
 #include "Sald/Core/Core.h"
+#include "Sald/Core/Game2D.h"
 #include "Sald/Core/Input.h"
 #include "Sald/Core/KeyCodes.h"
 #include "Sald/Core/Layer.h"
 #include "Sald/Core/LayerStack.h"
 #include "Sald/Core/Log.h"
 #include "Sald/Core/MouseCodes.h"
+#include "Sald/Core/Run.h"
 #include "Sald/Core/Window.h"
 
 // --- Events ---
@@ -21,30 +24,18 @@
 #include "Sald/Events/KeyEvent.h"
 #include "Sald/Events/MouseEvent.h"
 
-// --- Light ---
-#include "Sald/Light/Lights.h"
-
 // --- Renderer ---
-#include "Sald/Renderer/Material.h"
 #include "Sald/Renderer/Texture.h"
 
 // --- Renderer2D ---
+#include "Sald/Renderer/2D/Draw.h"
+#include "Sald/Renderer/2D/Font.h"
 #include "Sald/Renderer/2D/Renderer2D.h"
 
-// --- Renderer3D ---
-#include "Sald/Renderer/3D/Renderer3D.h"
-#include "Sald/Renderer/3D/Mesh.h"
-#include "Sald/Renderer/3D/Model.h"
-
 // --- Scene ---
-#include "Sald/Scene/Camera.h"
-#include "Sald/Scene/CameraController.h"
 #include "Sald/Scene/OrthographicCamera.h"
 
 // --- Utils ---
 #include "Sald/Utils/Utils.h"
 #include "Sald/Utils/TimeManager.h"
 #include "Sald/Utils/Timer.h"
-
-// --- REST --- (Still need to organize these)
-#include "Sald/Skybox.h"

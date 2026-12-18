@@ -88,21 +88,26 @@ void Sald::Renderer2D::Shutdown()
 
 void Sald::Renderer2D::BeginScene(const OrthographicCamera &camera)
 {
+    const glm::uvec2 size = Renderer::GetFramebufferSize();
+    BeginScene(camera, {.Width = size.x, .Height = size.y});
+}
+
+void Sald::Renderer2D::BeginScene(const OrthographicCamera &camera, const Viewport &viewport)
+{
     if (s_Data->InScene)
         SALD_CORE_ERROR("Renderer2D::BeginScene called twice without EndScene");
     s_Data->InScene = true;
 
-    const glm::uvec2 size = Renderer::GetFramebufferSize();
-    RenderCommand::SetViewport(0, 0, size.x, size.y);
+    RenderCommand::SetViewport(viewport.X, viewport.Y, viewport.Width, viewport.Height);
     RenderCommand::SetDepthTest(false);
-    RenderCommand::SetBlend(false);
+    RenderCommand::SetBlend(true);
 
     ShaderData::SetCamera({.Projection = camera.GetProjectionMatrix()});
     ShaderLibrary::Get(EngineShader::Sprite).Bind();
 }
 
 void Sald::Renderer2D::DrawQuad(const glm::vec2 &position, const glm::vec2 &size, float rotation,
-                                const Texture *texture, const glm::vec4 &tint)
+                                const Texture *texture, const glm::vec4 &tint, const UVRect &uv)
 {
     if (!s_Data->InScene)
     {
@@ -124,12 +129,12 @@ void Sald::Renderer2D::DrawQuad(const glm::vec2 &position, const glm::vec2 &size
     model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
     model = glm::scale(model, glm::vec3(size, 1.0f));
 
-    // Corners of the unit square, which is also each corner's UV
+    // Corners of the unit square
     static constexpr glm::vec2 corners[4] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
     QuadVertex *vertex = &s_Data->Vertices[static_cast<size_t>(s_Data->QuadCount) * 4];
     for (const glm::vec2 &corner : corners)
     {
-        *vertex++ = {glm::vec2(model * glm::vec4(corner, 0.0f, 1.0f)), corner, tint, slot};
+        *vertex++ = {glm::vec2(model * glm::vec4(corner, 0.0f, 1.0f)), glm::mix(uv.Min, uv.Max, corner), tint, slot};
     }
     ++s_Data->QuadCount;
 }

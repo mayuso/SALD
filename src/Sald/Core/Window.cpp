@@ -9,12 +9,12 @@
 #include "Sald/Events/KeyEvent.h"
 #include "Sald/Events/MouseEvent.h"
 
-Sald::Window::Window() : Window(1280, 720) {}
-
-Sald::Window::Window(GLint windowWidth, GLint windowHeight)
+Sald::Window::Window(const WindowConfig &config)
+    : m_ShowFPS(config.ShowFPS)
 {
-    m_Data.Width = windowWidth;
-    m_Data.Height = windowHeight;
+    m_Data.Title = config.Title;
+    m_Data.Width = config.Width;
+    m_Data.Height = config.Height;
 }
 
 Sald::Window::~Window()
@@ -26,8 +26,6 @@ Sald::Window::~Window()
 
 int Sald::Window::Init()
 {
-    m_Data.Title = "SALD - Main window";
-
     // Initialize GLFW
     if (!glfwInit())
     {
@@ -157,21 +155,43 @@ GLFWwindow *Sald::Window::GetWindow()
 {
     return m_MainWindow;
 }
+int Sald::Window::GetWidth() const { return static_cast<int>(m_Data.Width); }
+int Sald::Window::GetHeight() const { return static_cast<int>(m_Data.Height); }
 GLfloat Sald::Window::GetBufferWidth() { return (GLfloat)m_Data.BufferWidth; }
 GLfloat Sald::Window::GetBufferHeight() { return (GLfloat)m_Data.BufferHeight; }
 bool Sald::Window::GetShouldClose() { return glfwWindowShouldClose(m_MainWindow); }
 
-void Sald::Window::ShowFPS()
+void Sald::Window::SetTitle(const std::string &title)
 {
-    double fpsCount = TimeManager::Instance().CalculateFrameRate(false);
+    m_Data.Title = title;
+    UpdateTitle();
+}
+
+void Sald::Window::SetShowFPS(bool show)
+{
+    m_ShowFPS = show;
+    UpdateTitle();
+}
+
+void Sald::Window::UpdateFPS()
+{
+    // Counted even while hidden, so the value is right as soon as it is shown
+    double fps = TimeManager::Instance().CalculateFrameRate(false);
     // The value only changes about once per second; retitling the window is a
     // comparatively expensive OS call, so skip it on the frames in between
-    if (fpsCount == m_DisplayedFPS)
+    if (fps == m_FPS)
         return;
-    m_DisplayedFPS = fpsCount;
+    m_FPS = fps;
+    if (m_ShowFPS)
+        UpdateTitle();
+}
 
-    std::string titleString = "SALD - Main window - " + std::to_string(fpsCount) + " FPS";
-    glfwSetWindowTitle(m_MainWindow, titleString.c_str());
+void Sald::Window::UpdateTitle()
+{
+    std::string title = m_Data.Title;
+    if (m_ShowFPS)
+        title += " - " + std::to_string(m_FPS) + " FPS";
+    glfwSetWindowTitle(m_MainWindow, title.c_str());
 }
 void Sald::Window::SetVSync(bool vSync)
 {
@@ -217,5 +237,5 @@ void Sald::Window::OnUpdate()
 {
     glfwPollEvents();
     m_Context->SwapBuffers();
-    ShowFPS();
+    UpdateFPS();
 }

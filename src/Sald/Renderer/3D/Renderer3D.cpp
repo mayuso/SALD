@@ -142,6 +142,7 @@ void Sald::Renderer3D::Init()
     s_Data = std::make_unique<Renderer3DData>();
     const uint8_t white[] = {255, 255, 255, 255};
     s_Data->White = std::make_unique<Texture>(1, 1, white);
+    Renderer::AtShutdown(&Renderer3D::Shutdown);
 }
 
 void Sald::Renderer3D::Shutdown()
@@ -151,6 +152,8 @@ void Sald::Renderer3D::Shutdown()
 
 void Sald::Renderer3D::BeginScene(const Camera &camera, const Environment &environment)
 {
+    if (!s_Data)
+        Init();
     if (s_Data->InScene)
         SALD_CORE_ERROR("Renderer3D::BeginScene called twice without EndScene");
     s_Data->InScene = true;
@@ -179,7 +182,7 @@ void Sald::Renderer3D::BeginScene(const Camera &camera, const Environment &envir
 
 void Sald::Renderer3D::Submit(const Mesh &mesh, const Material &material, const glm::mat4 &transform)
 {
-    if (!s_Data->InScene)
+    if (!s_Data || !s_Data->InScene)
     {
         SALD_CORE_ERROR("Renderer3D::Submit called outside BeginScene / EndScene");
         return;
@@ -192,7 +195,7 @@ void Sald::Renderer3D::Submit(const Mesh &mesh, const Material &material, const 
 
 void Sald::Renderer3D::Submit(const Model &model, const Material &material, const glm::mat4 &transform)
 {
-    if (!s_Data->InScene)
+    if (!s_Data || !s_Data->InScene)
     {
         SALD_CORE_ERROR("Renderer3D::Submit called outside BeginScene / EndScene");
         return;
@@ -205,7 +208,7 @@ void Sald::Renderer3D::Submit(const Model &model, const Material &material, cons
 
 void Sald::Renderer3D::EndScene()
 {
-    if (!s_Data->InScene)
+    if (!s_Data || !s_Data->InScene)
     {
         SALD_CORE_ERROR("Renderer3D::EndScene called without BeginScene");
         return;

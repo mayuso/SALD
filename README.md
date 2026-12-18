@@ -43,9 +43,24 @@ cmake --build . --config Release --parallel
 cmake --install . --config Release
 ```
 
-This fills `install/` (pass `--prefix <dir>` to `cmake --install` to put it elsewhere) with `include/` and `lib/`: SALD's static library and headers, plus the dependency libraries and headers they need. Each `v*` tag publishes the same folder as a release zip for Windows and Linux.
+This fills `install/` (pass `--prefix <dir>` to `cmake --install` to put it elsewhere) with `include/` and `lib/`: SALD's static libraries (`sald` and `sald3d`) and headers, plus the dependency libraries and headers they need. Each `v*` tag publishes the same folder as a release zip for Windows and Linux.
 
-To build against it, add `include/` to the include path, link every library in `lib/` (on Linux in this order: `-lsald -lassimp -lglfw3 -lglad -lspdlog -lglm -lz`, the last one the system zlib), compile as C++20 and define `SALD_API=` and `SPDLOG_COMPILED_LIB`. With MSVC, also compile with `/utf-8` (spdlog's bundled fmt requires it) and use the same runtime as the release build (the default, `/MD`).
+To build against it, add `include/` to the include path, link every library in `lib/` (on Linux in this order: `-lsald3d -lsald -lassimp -lglfw3 -lglad -lspdlog -lglm -lz`, the last one the system zlib; a 2D app needs neither `-lsald3d`, `-lassimp` nor `-lz`), compile as C++20 and define `SALD_API=` and `SPDLOG_COMPILED_LIB`. With MSVC, also compile with `/utf-8` (spdlog's bundled fmt requires it) and use the same runtime as the release build (the default, `/MD`).
+
+### 2D or 3D
+
+| | CMake target | Header |
+|---|---|---|
+| Core and 2D | `sald` | `sald.h` |
+| 3D (includes the above) | `sald3d` | `sald3d.h` |
+
+A 2D project that adds SALD with `add_subdirectory` can skip the 3D dependencies (assimp and EnTT) altogether:
+
+```cmake
+set(SALD_BUILD_3D OFF)
+add_subdirectory(vendor/sald)
+target_link_libraries(my-game PRIVATE sald)
+```
 
 ### Other useful commands (mainly for me)
 

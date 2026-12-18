@@ -21,7 +21,6 @@ namespace Sald
     private:
         // Drawn by the renderers, with their shaders and state
         friend class Model;
-        friend class Renderer2D;
         friend class Renderer3D;
         friend class Skybox;
         void RenderMesh() const;

@@ -16,7 +16,10 @@ namespace Sald {
 
 class Application {
 public:
-  // Sets up both renderers (Renderer2D and Renderer3D)
+  // Opens the window and sets up the renderer. To start an app with a
+  // single layer, see Sald::Run (Core/Run.h).
+  SALD_API explicit Application(const WindowConfig &window,
+                                const ApplicationOptions &options = {});
   SALD_API Application(GLint windowWidth, GLint windowHeight,
                        const ApplicationOptions &options = {});
   SALD_API virtual ~Application();
@@ -26,6 +29,8 @@ public:
   // Returns the process exit code: 0, or 1 when a requested screenshot was
   // not written
   SALD_API int Run();
+  // Quits: Run returns after the current frame
+  SALD_API void Close();
 
   void OnEvent(Event &e);
 
@@ -46,6 +51,16 @@ public:
   SALD_API void SetClearColor(const glm::vec4 &color);
 
 private:
+  // The steps of Run
+  Timestep NextTimestep();
+  void RenderFrame();
+  // --screenshot: writes the frame just drawn and quits. Call it before the
+  // window swaps the frame away: the back buffer is undefined after a swap.
+  void CaptureFrame(uint32_t width, uint32_t height);
+  // --size: resizes once, after the first frame, so the renderers have already
+  // drawn (and sized their state for) the original size
+  void ApplySizeOption();
+
   static Application *s_Instance;
   ApplicationOptions m_Options;
   glm::vec4 m_ClearColor = {0.1f, 0.1f, 0.1f, 1.0f};
@@ -58,6 +73,7 @@ private:
   bool m_Running = true;
   bool m_Minimized = false;
   bool m_Resized = false; // --size applied
+  bool m_CaptureWritten = false;
   double m_LastFrameTime = 0.0;
   uint32_t m_FrameCount = 0;
 };

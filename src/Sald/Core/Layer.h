@@ -11,8 +11,6 @@ class Layer {
 public:
   SALD_API Layer(const std ::string &name = " Layer ");
   SALD_API virtual ~Layer();
-  SALD_API virtual void OnAttach();
-  SALD_API virtual void OnDetach();
   SALD_API virtual void OnUpdate(Timestep ts);
   // Called after every layer's OnUpdate, in layer order (overlays last), with
   // the default framebuffer already cleared. Draw with the renderers here.
@@ -22,7 +20,6 @@ public:
 
 protected:
   std ::string m_DebugName;
-  bool m_Enabled = true;
 };
 
 } // namespace Sald

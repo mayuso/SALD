@@ -14,6 +14,7 @@
 
 namespace Sald
 {
+    class Font;
     class Model;
     class Skybox;
     class Texture;
@@ -47,6 +48,7 @@ namespace Sald
 
         // A skybox from six face images (see Resolve), in cube map order: +X,
         // -X, +Y, -Y, +Z, -Z. Shared like Load: one load per set of faces.
+        // Needs the sald3d library.
         SALD_API AssetHandle<Skybox> LoadSkybox(const std::array<std::filesystem::path, 6> &faces);
 
         // Loads again every live asset whose files changed since it was
@@ -118,6 +120,8 @@ namespace Sald
                 if (!fresh)
                     return {};
                 T &asset = *static_cast<T *>(live);
+                if constexpr (requires { fresh->CopySettings(asset); })
+                    fresh->CopySettings(asset);
                 asset = std::move(*fresh);
                 return sources(asset, files);
             }};
@@ -127,7 +131,10 @@ namespace Sald
     // The asset types AssetManager::Load knows
     template <>
     SALD_API AssetHandle<Texture> AssetManager::Load<Texture>(const std::filesystem::path &path);
-    // Its textures are loaded through this manager too (see Model::Load)
+    template <>
+    SALD_API AssetHandle<Font> AssetManager::Load<Font>(const std::filesystem::path &path);
+    // Its textures are loaded through this manager too (see Model::Load). Needs
+    // the sald3d library.
     template <>
     SALD_API AssetHandle<Model> AssetManager::Load<Model>(const std::filesystem::path &path);
 }

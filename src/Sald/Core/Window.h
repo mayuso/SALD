@@ -9,22 +9,37 @@
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 
+#include <string>
+
 namespace Sald
 {
+    struct WindowConfig
+    {
+        std::string Title = "SALD - Main window";
+        int Width = 1280, Height = 720;
+        // Appends the frame rate to the title
+        bool ShowFPS = false;
+    };
+
     class Window
     {
     public:
-        SALD_API Window();
-        SALD_API Window(GLint windowWidth, GLint windowHeight);
+        SALD_API explicit Window(const WindowConfig &config = {});
         SALD_API virtual ~Window();
 
         SALD_API int Init();
         SALD_API GLFWwindow *GetWindow();
+        // Window size in screen coordinates; the framebuffer (in pixels) can be
+        // larger on HiDPI displays
+        SALD_API int GetWidth() const;
+        SALD_API int GetHeight() const;
         SALD_API GLfloat GetBufferWidth();
         SALD_API GLfloat GetBufferHeight();
         SALD_API bool GetShouldClose();
 
-        SALD_API void ShowFPS();
+        SALD_API void SetTitle(const std::string &title);
+        // Appends the frame rate to the title, updated once per second
+        SALD_API void SetShowFPS(bool show);
         SALD_API void SetVSync(bool vSync);
         SALD_API bool GetVSync();
         SALD_API void SetCursorEnabled(bool enabled);
@@ -40,8 +55,11 @@ namespace Sald
         GLFWwindow *m_MainWindow = nullptr;
         std::unique_ptr<GraphicsContext> m_Context;
 
-        // Last value written to the window title, so it is only rewritten when it changes
-        double m_DisplayedFPS = -1.0;
+        bool m_ShowFPS = false;
+        double m_FPS = 0.0;
+
+        void UpdateFPS();
+        void UpdateTitle();
 
         struct WindowData
         {

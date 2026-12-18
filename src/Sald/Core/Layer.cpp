@@ -5,10 +5,6 @@ Sald::Layer::Layer(const std ::string &name) : m_DebugName(name) {}
 
 Sald::Layer::~Layer() {}
 
-void Sald::Layer::OnAttach() {}
-
-void Sald::Layer::OnDetach() {}
-
 void Sald::Layer::OnUpdate(Timestep ts) {}
 
 void Sald::Layer::OnRender() {}

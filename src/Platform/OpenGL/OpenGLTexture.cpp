@@ -14,12 +14,23 @@ void Sald::Texture::Upload(GLenum format, const unsigned char *pixels)
 
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    // Sample the mipmaps generated below; plain GL_LINEAR ignores them and
-    // textures shimmer when seen from afar or at grazing angles
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
     glGenerateMipmap(GL_TEXTURE_2D);
+    SetFilter(m_Filter);
+}
+
+void Sald::Texture::SetFilter(TextureFilter filter)
+{
+    m_Filter = filter;
+    if (m_TextureID == 0)
+        return; // applied by Upload
+
+    const bool nearest = filter == TextureFilter::Nearest;
+    glBindTexture(GL_TEXTURE_2D, m_TextureID);
+    // Linear samples the mipmaps; plain GL_LINEAR ignores them and textures
+    // shimmer when seen from afar or at grazing angles
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, nearest ? GL_NEAREST : GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, nearest ? GL_NEAREST : GL_LINEAR);
 }
 
 void Sald::Texture::Use(GLuint textureUnit) const
